@@ -199,7 +199,7 @@ export class AudioEngine {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     const g = ctx.createGain();
-    g.gain.value = 0.5;
+    g.gain.value = 0.45;
     source.connect(g); g.connect(this.master!);
     source.start();
   }
@@ -270,7 +270,7 @@ export class AudioEngine {
   private makeSfxBuffer(kind: 'snap' | 'tick' | 'creak'): AudioBuffer {
     const ctx = this.ensureContext();
     const sr = ctx.sampleRate;
-    const duration = kind === 'tick' ? 0.035 : kind === 'creak' ? 0.38 : kind === 'snap' ? 0.5 : 0.3;
+    const duration = kind === 'tick' ? 0.035 : kind === 'creak' ? 0.24 : kind === 'snap' ? 0.5 : 0.3;
     const n = Math.floor(sr * duration);
     const buffer = ctx.createBuffer(1, n, sr);
     const out = buffer.getChannelData(0);
@@ -292,10 +292,19 @@ export class AudioEngine {
         s = (Math.random() * 2 - 1) * Math.exp(-t * 140) * 0.4
           + Math.sin(2 * Math.PI * 1350 * t) * Math.exp(-t * 90) * 0.2;
       } else {
+        // Fine metallic wire creak: thin high inharmonic partials plus an
+        // airy high-passed scrape, with a slight upward tension glide.
         const noise = Math.random() * 2 - 1;
-        lp = lp * 0.82 + noise * 0.18;
-        const env = Math.sin(Math.PI * Math.min(1, t / duration)) * Math.exp(-t * 2.2);
-        s = lp * env * 0.55 + Math.sin(2 * Math.PI * 78 * t) * env * 0.08;
+        const hp = noise - lp;
+        lp = lp * 0.9 + noise * 0.1;
+        const glide = 1 + 0.08 * (t / duration);
+        const attack = Math.min(1, t / 0.0015);
+        const ring = Math.sin(2 * Math.PI * 1980 * glide * t) * Math.exp(-t * 24) * 0.32
+          + Math.sin(2 * Math.PI * 2870 * glide * t) * Math.exp(-t * 31) * 0.22
+          + Math.sin(2 * Math.PI * 4030 * glide * t) * Math.exp(-t * 40) * 0.15
+          + Math.sin(2 * Math.PI * 5480 * glide * t) * Math.exp(-t * 55) * 0.08;
+        const scrape = hp * Math.exp(-t * 45) * 0.22;
+        s = (ring + scrape) * attack;
       }
       out[i] = s;
     }
