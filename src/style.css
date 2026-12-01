@@ -1,0 +1,285 @@
+:root {
+  --ink: #f0e6d4;
+  --muted: #a89880;
+  --panel: rgba(24, 21, 18, 0.96);
+  --line: rgba(255, 240, 220, 0.16);
+  --accent: #d2a95c;
+  --green: #7fe3a3;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: #0b0a09;
+}
+
+body {
+  min-height: 100vh;
+  color: var(--ink);
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  background:
+    radial-gradient(circle at 50% 8%, #302a24 0, #191715 42%, #0b0a09 100%);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#app {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.stage {
+  position: relative;
+  width: 480px;
+  height: 800px;
+  flex: 0 0 auto;
+}
+
+#scene {
+  display: block;
+  width: 480px;
+  height: 800px;
+  touch-action: none;
+  cursor: default;
+}
+
+#overlay {
+  position: absolute;
+  inset: 0;
+  width: 480px;
+  height: 800px;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.tuner, .ctrl {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.ctrl {
+  transition: opacity 0.15s ease;
+}
+.ctrl:hover { opacity: 1; }
+.ctrl { opacity: 0.82; }
+
+/* From Uiverse.io by mahiatlinux - https://uiverse.io/mahiatlinux/tricky-quail-34
+   MIT License, Copyright (c) elijahgummer (Elijah W Gummer), mahiatlinux (Maheswar Kumar) */
+.controls-row {
+  position: absolute;
+  top: 14px;
+  right: 10px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.controls-row .ctrl { pointer-events: auto; }
+
+.ctl3d {
+  font: inherit;
+  background-color: #2a2a2a;
+  border: 0;
+  color: #e0e0e0;
+  border-radius: 8px;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  font-weight: 600;
+  text-shadow: 0 1px 0 #000;
+  box-shadow:
+    inset 0 1px 0 0 #3a3a3a,
+    0 1px 0 0 #252525,
+    0 2px 0 0 #202020,
+    0 4px 0 0 #1c1c1c,
+    0 5px 0 0 #181818,
+    0 6px 0 0 #141414,
+    0 6.8px 0 0 #101010,
+    0 6.8px 8px 0 #0a0a0a;
+  transition: 0.15s ease;
+  cursor: pointer;
+  opacity: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ctl3d:active {
+  translate: 0 3.6px;
+  box-shadow:
+    inset 0 0.5px 0 0 #3a3a3a,
+    0 0.5px 0 0 #252525,
+    0 1px 0 0 #202020,
+    0 2px 0 0 #1c1c1c,
+    0 2px 0 0 #181818,
+    0 3.2px 0 0 #141414,
+    0 3.6px 0 0 #101010,
+    0 3.6px 6px 0 #0a0a0a;
+}
+
+.ctl-svg { width: 15px; height: 15px; display: block; }
+.ctl-svg[hidden] { display: none; }
+
+/* refresh ccw — adapted from Lucide Animated (https://lucide-animated.com)
+   Author: dmytro (@pqoqubbw) · MIT · Source: https://github.com/pqoqubbw/icons */
+.refresh-ccw .refresh-ccw-spin {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  transform: rotate(0deg);
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.ctl3d:hover .refresh-ccw .refresh-ccw-spin {
+  transform: rotate(-50deg);
+}
+
+.tuner.hidden, .settings.hidden { display: none; }
+
+#settings {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: 300px;
+  max-width: calc(100% - 40px);
+  z-index: 20;
+  padding: 16px 18px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(210, 169, 92, 0.25);
+  background:
+    linear-gradient(180deg, rgba(49, 39, 30, 0.98), rgba(20, 17, 14, 0.98));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+  color: var(--ink);
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: #e7d8bd;
+  margin-bottom: 12px;
+}
+
+.icon-btn {
+  border: none;
+  background: transparent;
+  color: #b9a88f;
+  font-size: 20px;
+  line-height: 1;
+  padding: 0 4px;
+  cursor: pointer;
+}
+.icon-btn:hover { color: #f0e6d4; }
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: #cdbda6;
+  margin: 10px 0;
+}
+.row input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+  height: 4px;
+}
+#volumeValue {
+  width: 38px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #9c8d78;
+}
+.row.check { gap: 8px; }
+.row.check input { accent-color: var(--accent); }
+
+.wide-btn {
+  width: 100%;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(210, 169, 92, 0.35);
+  background: rgba(210, 169, 92, 0.12);
+  color: #e7d8bd;
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  font-family: inherit;
+}
+.wide-btn:hover { background: rgba(210, 169, 92, 0.2); }
+
+.settings-note {
+  margin: 12px 0 0;
+  color: #857763;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+
+#hint {
+  position: absolute;
+  left: -40px;
+  right: -40px;
+  bottom: 14px;
+  z-index: 5;
+  text-align: center;
+  color: rgba(240, 230, 212, 0.42);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  transition: opacity 0.8s ease;
+}
+#hint.faded { opacity: 0; }
+
+#toast {
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  z-index: 30;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(20, 17, 14, 0.92);
+  border: 1px solid rgba(210, 169, 92, 0.25);
+  color: #d8cbb7;
+  font-size: 11.5px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+#toast.show { opacity: 1; }
+
+/* Inside the Tauri 480x800 transparent window, the stage is the whole window. */
+html.tauri,
+html.tauri body,
+html.tauri #app,
+html.tauri .stage,
+html.tauri #scene {
+  background: transparent !important;
+}
+html.tauri body {
+  overflow: hidden;
+}
+html.tauri #app {
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  min-height: 0;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+html.tauri .stage {
+  width: 480px;
+  height: 690px;
+}

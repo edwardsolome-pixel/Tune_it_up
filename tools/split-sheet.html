@@ -1,0 +1,191 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  html,body{margin:0;padding:0;background:transparent;}
+  canvas{display:block;}
+</style></head>
+<body>
+<canvas id="out"></canvas>
+<script>
+const MODE = new URLSearchParams(location.search).get('mode') || 'base';
+const img = new Image();
+img.onload = () => {
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const src = document.createElement('canvas');
+  src.width = W; src.height = H;
+  const sctx = src.getContext('2d', { willReadFrequently: true });
+  sctx.drawImage(img, 0, 0);
+  const id = sctx.getImageData(0, 0, W, H);
+  const d = id.data;
+  const orig = new Uint8ClampedArray(d);
+
+  // bronze string mask
+  const mask = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x, p = i * 4;
+      if (d[p + 3] === 0) continue;
+      const r = d[p], g = d[p + 1], b = d[p + 2];
+      const logo = (y < 330 && x > 430 && x < 800);
+      if (!logo && r > 150 && r - g > 35 && g - b > 8 && b < 190) mask[i] = 1;
+    }
+  }
+
+  // components
+  const label = new Int32Array(W * H).fill(-1);
+  const comps = [];
+  const qx = new Int32Array(W * H), qy = new Int32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (!mask[i] || label[i] !== -1) continue;
+      const cid = comps.length;
+      let head = 0, tail = 0;
+      qx[tail] = x; qy[tail] = y; tail++;
+      label[i] = cid;
+      let minX = x, maxX = x, minY = y, maxY = y, size = 0;
+      while (head < tail) {
+        const cx = qx[head], cy = qy[head]; head++;
+        size++;
+        if (cx < minX) minX = cx; if (cx > maxX) maxX = cx;
+        if (cy < minY) minY = cy; if (cy > maxY) maxY = cy;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const nx = cx + dx, ny = cy + dy;
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+            const ni = ny * W + nx;
+            if (mask[ni] && label[ni] === -1) {
+              label[ni] = cid;
+              qx[tail] = nx; qy[tail] = ny; tail++;
+            }
+          }
+        }
+      }
+      comps.push({ id: cid, size, minX, maxX, minY, maxY });
+    }
+  }
+  const big = comps.filter(c => c.size > 100);
+  const left = big.filter(c => (c.minX + c.maxX) / 2 < 615).sort((a, b) => b.minY - a.minY);
+  const right = big.filter(c => (c.minX + c.maxX) / 2 >= 615).sort((a, b) => a.minY - b.minY);
+  const order = [left[0], left[1], left[2], right[0], right[1], right[2]].filter(Boolean);
+  const names = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'];
+
+  // detect the cream nut row
+  let nutY = 760, nutBest = -1;
+  for (let y = 600; y < 900; y++) {
+    let count = 0;
+    for (let x = 470; x < 780; x++) {
+      const p = (y * W + x) * 4;
+      const r = d[p], g = d[p + 1], b = d[p + 2];
+      if (r > 200 && g > 180 && b > 140 && r - g < 60 && g - b < 80) count++;
+    }
+    if (count > nutBest) { nutBest = count; nutY = y; }
+  }
+
+  // sprite hole mask = string mask dilated 2px
+  const hole = mask.slice();
+  for (let it = 0; it < 2; it++) {
+    const s = hole.slice();
+    for (let y = 1; y < H - 1; y++) {
+      for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x;
+        if (s[i]) continue;
+        if (s[i - 1] || s[i + 1] || s[i - W] || s[i + W] ||
+            s[i - W - 1] || s[i - W + 1] || s[i + W - 1] || s[i + W + 1]) hole[i] = 1;
+      }
+    }
+  }
+
+  // base: inpaint the hole with a horizontal clone
+  const offsets = [12, -12, 18, -18, 26, -26, 36, -36, 48, -48, 64, -64];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (!hole[i]) continue;
+      const p = i * 4;
+      if (orig[p + 3] === 0) continue;
+      let done = false;
+      for (const off of offsets) {
+        const nx = x + off;
+        if (nx < 0 || nx >= W) continue;
+        const ni = y * W + nx;
+        if (!hole[ni] && orig[ni * 4 + 3] > 0) {
+          d[p] = orig[ni * 4]; d[p + 1] = orig[ni * 4 + 1]; d[p + 2] = orig[ni * 4 + 2];
+          done = true; break;
+        }
+      }
+      if (!done) {
+        for (const off of [12, -12, 18, -18, 26, -26]) {
+          const ny = y + off;
+          if (ny < 0 || ny >= H) continue;
+          const ni = ny * W + x;
+          if (!hole[ni] && orig[ni * 4 + 3] > 0) {
+            d[p] = orig[ni * 4]; d[p + 1] = orig[ni * 4 + 1]; d[p + 2] = orig[ni * 4 + 2];
+            break;
+          }
+        }
+      }
+    }
+  }
+  const base = document.createElement('canvas');
+  base.width = W; base.height = H;
+  base.getContext('2d').putImageData(id, 0, 0);
+
+  // sprites, arranged in a horizontal sheet
+  const items = [];
+  const sprites = order.map((comp, idx) => {
+    const pad = 3;
+    const x0 = Math.max(0, comp.minX - pad), y0 = Math.max(0, comp.minY - pad);
+    const x1 = Math.min(W - 1, comp.maxX + pad), y1 = Math.min(H - 1, comp.maxY + pad);
+    const sw = x1 - x0 + 1, sh = y1 - y0 + 1;
+    const c = document.createElement('canvas');
+    c.width = sw; c.height = sh;
+    const x = c.getContext('2d');
+    const out = x.createImageData(sw, sh);
+    for (let yy = 0; yy < sh; yy++) {
+      for (let xx = 0; xx < sw; xx++) {
+        const gx = x0 + xx, gy = y0 + yy;
+        const gi = gy * W + gx;
+        const oi = (yy * sw + xx) * 4;
+        if (hole[gi] && orig[gi * 4 + 3] > 0) {
+          out.data[oi] = orig[gi * 4];
+          out.data[oi + 1] = orig[gi * 4 + 1];
+          out.data[oi + 2] = orig[gi * 4 + 2];
+          out.data[oi + 3] = orig[gi * 4 + 3];
+        }
+      }
+    }
+    x.putImageData(out, 0, 0);
+    return { name: names[idx], canvas: c, x0, y0, sw, sh, topY: comp.minY, bottomY: comp.maxY, nutY };
+  });
+
+  const maxW = Math.max(...sprites.map(s => s.sw)) + 4;
+  const maxH = Math.max(...sprites.map(s => s.sh));
+  const sheet = document.createElement('canvas');
+  sheet.width = maxW * sprites.length;
+  sheet.height = maxH;
+  const shctx = sheet.getContext('2d');
+  sprites.forEach((s, i) => {
+    const sx = i * maxW;
+    shctx.drawImage(s.canvas, sx, 0);
+    items.push({
+      name: s.name, imgX: s.x0, imgY: s.y0, sw: s.sw, sh: s.sh,
+      sheetX: sx, sheetY: 0, topY: s.topY, bottomY: s.bottomY, nutY: s.nutY
+    });
+  });
+
+  const outCanvas = document.getElementById('out');
+  if (MODE === 'sheet') {
+    outCanvas.width = sheet.width; outCanvas.height = sheet.height;
+    outCanvas.getContext('2d').drawImage(sheet, 0, 0);
+  } else {
+    outCanvas.width = W; outCanvas.height = H;
+    outCanvas.getContext('2d').drawImage(base, 0, 0);
+  }
+  document.body.setAttribute('data-items', JSON.stringify(items));
+  document.body.setAttribute('data-mode', MODE);
+  document.title = MODE + ' ready';
+};
+img.src = '../assets/guitar-cutout.png?v=4';
+</script>
+</body></html>

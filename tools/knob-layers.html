@@ -1,0 +1,255 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  html,body{margin:0;padding:0;background:transparent;}
+  canvas{display:block;}
+</style></head>
+<body>
+<canvas id="out"></canvas>
+<script>
+const MODE = new URLSearchParams(location.search).get('mode') || 'base';
+const BUTTONS = [
+  { name: 'E2', x: 404.5, y: 666.5 },
+  { name: 'A2', x: 404.0, y: 486.0 },
+  { name: 'D3', x: 398.5, y: 308.5 },
+  { name: 'G3', x: 831.5, y: 308.5 },
+  { name: 'B3', x: 826.0, y: 486.0 },
+  { name: 'E4', x: 825.5, y: 666.5 },
+];
+
+const img = new Image();
+img.onload = () => {
+  const src = document.createElement('canvas');
+  src.width = img.naturalWidth;
+  src.height = img.naturalHeight;
+  const sctx = src.getContext('2d', { willReadFrequently: true });
+  sctx.drawImage(img, 0, 0);
+  const d = sctx.getImageData(0, 0, src.width, src.height).data;
+  const W = src.width, H = src.height;
+  const baseData = new Uint8ClampedArray(d);
+
+  const erode = (m, cw, ch, n) => {
+    let cur = m;
+    for (let it = 0; it < n; it++) {
+      const nx = new Uint8Array(cw * ch);
+      for (let y = 1; y < ch - 1; y++) for (let x = 1; x < cw - 1; x++) {
+        const i = y * cw + x;
+        if (!cur[i]) continue;
+        if (cur[i - 1] && cur[i + 1] && cur[i - cw] && cur[i + cw]) nx[i] = 1;
+      }
+      cur = nx;
+    }
+    return cur;
+  };
+  const dilate = (m, cw, ch, n) => {
+    let cur = m;
+    for (let it = 0; it < n; it++) {
+      const nx = cur.slice();
+      for (let y = 1; y < ch - 1; y++) for (let x = 1; x < cw - 1; x++) {
+        const i = y * cw + x;
+        if (cur[i]) continue;
+        if (cur[i - 1] || cur[i + 1] || cur[i - cw] || cur[i + cw]) nx[i] = 1;
+      }
+      cur = nx;
+    }
+    return cur;
+  };
+
+  const sprites = [];
+  const glows = [];
+
+  for (const btn of BUTTONS) {
+    const cw = 100, ch = 125;
+    const ox = Math.round(btn.x - 50), oy = Math.round(btn.y - 62);
+
+    let mask = new Uint8Array(cw * ch);
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const gx = ox + x, gy = oy + y;
+      if (gx < 0 || gy < 0 || gx >= W || gy >= H) continue;
+      if (d[(gy * W + gx) * 4 + 3] > 0) mask[y * cw + x] = 1;
+    }
+    mask = dilate(erode(mask, cw, ch, 14), cw, ch, 14);
+
+    // largest connected component = knob
+    const label = new Int32Array(cw * ch).fill(-1);
+    const comps = [];
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const i = y * cw + x;
+      if (!mask[i] || label[i] !== -1) continue;
+      const cid = comps.length;
+      const q = [[x, y]];
+      label[i] = cid;
+      let size = 0, minX = x, maxX = x, minY = y, maxY = y;
+      while (q.length) {
+        const [cx, cy] = q.pop();
+        size++;
+        if (cx < minX) minX = cx;
+        if (cx > maxX) maxX = cx;
+        if (cy < minY) minY = cy;
+        if (cy > maxY) maxY = cy;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const nx = cx + dx, ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue;
+          const ni = ny * cw + nx;
+          if (mask[ni] && label[ni] === -1) { label[ni] = cid; q.push([nx, ny]); }
+        }
+      }
+      comps.push({ cid, size, minX, maxX, minY, maxY });
+    }
+    comps.sort((a, b) => b.size - a.size);
+    const knob = new Uint8Array(cw * ch);
+    for (let i = 0; i < cw * ch; i++) if (label[i] === comps[0].cid) knob[i] = 1;
+
+    const nMinX = comps[0].minX, nMaxX = comps[0].maxX;
+    const nMinY = comps[0].minY, nMaxY = comps[0].maxY;
+    const sw = nMaxX - nMinX + 1, sh = nMaxY - nMinY + 1;
+
+    // clear the knob out of the base
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      if (!knob[y * cw + x]) continue;
+      const gx = ox + x, gy = oy + y;
+      if (gx >= 0 && gy >= 0 && gx < W && gy < H) baseData[(gy * W + gx) * 4 + 3] = 0;
+    }
+
+    // knob sprite from the original pixels
+    const sprite = document.createElement('canvas');
+    sprite.width = sw; sprite.height = sh;
+    const spctx = sprite.getContext('2d');
+    const spData = spctx.createImageData(sw, sh);
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+      const lx = nMinX + x, ly = nMinY + y;
+      if (!knob[ly * cw + lx]) continue;
+      const gx = ox + lx, gy = oy + ly;
+      const gi = (gy * W + gx) * 4;
+      const oi = (y * sw + x) * 4;
+      spData.data[oi] = d[gi];
+      spData.data[oi + 1] = d[gi + 1];
+      spData.data[oi + 2] = d[gi + 2];
+      spData.data[oi + 3] = d[gi + 3];
+    }
+    spctx.putImageData(spData, 0, 0);
+    sprites.push({ name: btn.name, canvas: sprite, sw, sh, imgX: ox + nMinX, imgY: oy + nMinY, cx: btn.x, cy: btn.y });
+
+    // glow: thin outer ring + inner rim only, no center fill
+    const ringD = dilate(knob, cw, ch, 2);
+    let rMinX = cw, rMaxX = -1, rMinY = ch, rMaxY = -1;
+    const ring = new Uint8Array(cw * ch);
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const i = y * cw + x;
+      if (ringD[i] && !knob[i]) {
+        ring[i] = 1;
+        if (x < rMinX) rMinX = x;
+        if (x > rMaxX) rMaxX = x;
+        if (y < rMinY) rMinY = y;
+        if (y > rMaxY) rMaxY = y;
+      }
+    }
+
+    const dist = new Int16Array(cw * ch).fill(9999);
+    const q = [];
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const i = y * cw + x;
+      if (!knob[i]) { dist[i] = 0; q.push(i); }
+    }
+    let head = 0;
+    while (head < q.length) {
+      const i = q[head++];
+      const dd = dist[i];
+      if (dd >= 6) continue;
+      const x = i % cw, y = (i / cw) | 0;
+      const nb = [i - 1, i + 1, i - cw, i + cw];
+      for (const ni of nb) {
+        if (ni < 0 || ni >= cw * ch) continue;
+        if (Math.abs((ni % cw) - x) > 1 || Math.abs(((ni / cw) | 0) - y) > 1) continue;
+        if (dist[ni] > dd + 1) { dist[ni] = dd + 1; q.push(ni); }
+      }
+    }
+
+    const glow = document.createElement('canvas');
+    const gw = rMaxX - rMinX + 1, gh = rMaxY - rMinY + 1;
+    glow.width = gw; glow.height = gh;
+    const gctx = glow.getContext('2d');
+    const gData = gctx.createImageData(gw, gh);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      const lx = rMinX + x, ly = rMinY + y;
+      const li = ly * cw + lx;
+      const oi = (y * gw + x) * 4;
+      if (ring[li]) {
+        gData.data[oi] = 255;
+        gData.data[oi + 1] = 216;
+        gData.data[oi + 2] = 136;
+        gData.data[oi + 3] = 200;
+      } else if (knob[li] && dist[li] <= 5) {
+        const f = (6 - dist[li]) / 6;
+        gData.data[oi] = 255;
+        gData.data[oi + 1] = 230;
+        gData.data[oi + 2] = 170;
+        gData.data[oi + 3] = Math.round(0.36 * f * f * 255);
+      }
+    }
+    gctx.putImageData(gData, 0, 0);
+    glows.push({ name: btn.name, canvas: glow, gw, gh, imgX: ox + rMinX, imgY: oy + rMinY, cx: btn.x, cy: btn.y });
+  }
+
+  // sheets
+  const gap = 4;
+  let spriteSheetW = 0, spriteSheetH = 0;
+  for (const s of sprites) { spriteSheetW += s.sw + gap; if (s.sh > spriteSheetH) spriteSheetH = s.sh; }
+  const spriteSheet = document.createElement('canvas');
+  spriteSheet.width = spriteSheetW;
+  spriteSheet.height = spriteSheetH;
+  const ssctx = spriteSheet.getContext('2d');
+  let sx = 0;
+  const spriteMeta = [];
+  for (const s of sprites) {
+    ssctx.drawImage(s.canvas, sx, 0);
+    spriteMeta.push({ name: s.name, sheetX: sx, sheetY: 0, sw: s.sw, sh: s.sh, imgX: s.imgX, imgY: s.imgY, cx: s.cx, cy: s.cy });
+    sx += s.sw + gap;
+  }
+
+  let glowSheetW = 0, glowSheetH = 0;
+  for (const g of glows) { glowSheetW += g.gw + gap; if (g.gh > glowSheetH) glowSheetH = g.gh; }
+  const glowSheet = document.createElement('canvas');
+  glowSheet.width = glowSheetW;
+  glowSheet.height = glowSheetH;
+  const gsctx = glowSheet.getContext('2d');
+  let gx = 0;
+  const glowMeta = [];
+  for (const g of glows) {
+    gsctx.drawImage(g.canvas, gx, 0);
+    glowMeta.push({ name: g.name, sheetX: gx, sheetY: 0, gw: g.gw, gh: g.gh, imgX: g.imgX, imgY: g.imgY, cx: g.cx, cy: g.cy });
+    gx += g.gw + gap;
+  }
+
+  const base = document.createElement('canvas');
+  base.width = W; base.height = H;
+  const bctx = base.getContext('2d');
+  const bImg = bctx.createImageData(W, H);
+  bImg.data.set(baseData);
+  bctx.putImageData(bImg, 0, 0);
+
+  const out = document.getElementById('out');
+  if (MODE === 'sprites') {
+    out.width = spriteSheetW; out.height = spriteSheetH;
+    out.getContext('2d').drawImage(spriteSheet, 0, 0);
+  } else if (MODE === 'glow') {
+    out.width = glowSheetW; out.height = glowSheetH;
+    out.getContext('2d').drawImage(glowSheet, 0, 0);
+  } else {
+    out.width = W; out.height = H;
+    out.getContext('2d').drawImage(base, 0, 0);
+  }
+
+  const meta = {
+    baseW: W, baseH: H,
+    spriteSheetW, spriteSheetH,
+    glowSheetW, glowSheetH,
+    sprites: spriteMeta,
+    glows: glowMeta,
+  };
+  document.body.setAttribute('data-layers', JSON.stringify(meta));
+  document.title = MODE + ' ready ' + W + 'x' + H;
+};
+img.src = '../assets/guitar-base.png?v=1';
+</script>
+</body></html>

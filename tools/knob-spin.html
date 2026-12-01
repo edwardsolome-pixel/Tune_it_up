@@ -1,0 +1,65 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  html,body{margin:0;padding:0;background:transparent;}
+  #grid{
+    display:grid;
+    grid-template-columns:repeat(6,110px);
+    grid-auto-rows:120px;
+    width:660px;
+    height:480px;
+  }
+  .cell{position:relative;perspective:600px;}
+  .edgebar{
+    position:absolute;left:13px;top:49px;width:84px;height:22px;border-radius:11px;
+    background:linear-gradient(180deg,#9a9a9a 0%,#6b6b6b 22%,#3a3a3a 60%,#1f1f1f 100%);
+    box-shadow:0 2px 4px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .btn3d{
+    position:absolute;left:13px;top:17px;width:84px;height:86px;
+    transform-style:preserve-3d;
+    transform-origin:50% 50%;
+  }
+  .layer{
+    position:absolute;inset:0;
+    background-image:url('../assets/knob-sprites.png');
+    background-position:0 0;
+    background-size:518px 92px;
+    background-repeat:no-repeat;
+  }
+  .front{transform:translateZ(11px);backface-visibility:hidden;}
+  .back{transform:translateZ(-11px) rotateX(180deg);backface-visibility:hidden;
+    filter:brightness(.8) saturate(.9);}
+  .side{filter:brightness(.36) saturate(.65);}
+</style></head>
+<body>
+<div id="grid"></div>
+<script>
+const grid = document.getElementById('grid');
+for (let i = 0; i < 24; i++) {
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  const edge = document.createElement('div');
+  edge.className = 'edgebar';
+  const btn = document.createElement('div');
+  btn.className = 'btn3d';
+  btn.style.transform = `rotateX(${i * 15}deg)`;
+  // solid extrusion: stacked dark slices between the two faces
+  for (let z = -11; z <= 11; z += 2) {
+    const side = document.createElement('div');
+    side.className = 'layer side';
+    side.style.transform = `translateZ(${z}px)`;
+    btn.appendChild(side);
+  }
+  const back = document.createElement('div');
+  back.className = 'layer back';
+  btn.appendChild(back);
+  const front = document.createElement('div');
+  front.className = 'layer front';
+  btn.appendChild(front);
+  cell.appendChild(edge);
+  cell.appendChild(btn);
+  grid.appendChild(cell);
+}
+document.body.setAttribute('data-spin', JSON.stringify({ frames: 24, cols: 6, rows: 4, cellW: 110, cellH: 120, thickness: 22 }));
+</script>
+</body></html>
