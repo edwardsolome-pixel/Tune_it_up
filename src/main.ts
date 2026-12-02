@@ -5,6 +5,7 @@ import sheetItemsJson from '../assets/strings-sheet.json';
 import pathsJson from '../assets/string-paths.json';
 import knobSpinSheetUrl from '../assets/knob-spin-v2.png';
 import { AudioEngine } from './audio';
+import { checkForUpdates } from './update';
 
 type StringName = 'E2' | 'A2' | 'D3' | 'G3' | 'B3' | 'E4';
 
@@ -86,6 +87,8 @@ const volumeInput = document.getElementById('volume') as HTMLInputElement;
 const volumeValue = document.getElementById('volumeValue') as HTMLSpanElement;
 const muteCheckbox = document.getElementById('mute') as HTMLInputElement;
 const breakageCheckbox = document.getElementById('breakage') as HTMLInputElement;
+const checkUpdateButton = document.getElementById('checkUpdate') as HTMLButtonElement;
+const updateStatus = document.getElementById('updateStatus') as HTMLElement;
 const hint = document.getElementById('hint') as HTMLElement;
 const toast = document.getElementById('toast') as HTMLElement;
 const tunerAttachedEl = document.getElementById('tunerAttached') as unknown as SVGGElement;
@@ -282,6 +285,50 @@ function updatePinButton(isPinned: boolean): void {
   btn.setAttribute('aria-label', label);
 }
 
+const FALLBACK_VERSION = '0.1.0';
+
+async function getAppVersion(): Promise<string> {
+  if ('__TAURI_INTERNALS__' in window) {
+    try {
+      const app = await import('@tauri-apps/api/app');
+      return await app.getVersion();
+    } catch {
+      /* fall back to the bundled version */
+    }
+  }
+  return FALLBACK_VERSION;
+}
+
+async function handleCheckUpdate(): Promise<void> {
+  checkUpdateButton.disabled = true;
+  checkUpdateButton.textContent = '检查中…';
+  updateStatus.classList.remove('error', 'ok', 'update');
+  updateStatus.textContent = '正在检查 GitHub 上的最新版本…';
+  try {
+    const current = await getAppVersion();
+    const result = await checkForUpdates(current);
+    if (result.kind === 'error') {
+      updateStatus.classList.add('error');
+      updateStatus.textContent = result.message;
+    } else if (result.kind === 'available') {
+      updateStatus.classList.add('update');
+      const link = result.releaseUrl
+        ? ` <a href="${result.releaseUrl}" target="_blank" rel="noreferrer">打开下载页</a>`
+        : '';
+      updateStatus.innerHTML = `发现新版本 v${result.version}。${link}`;
+    } else {
+      updateStatus.classList.add('ok');
+      updateStatus.textContent = `已是最新版本 v${result.version || current}。`;
+    }
+  } catch {
+    updateStatus.classList.add('error');
+    updateStatus.textContent = '检查更新失败，请稍后再试。';
+  } finally {
+    checkUpdateButton.disabled = false;
+    checkUpdateButton.textContent = '检查更新';
+  }
+}
+
 async function syncPinButton(): Promise<void> {
   const w = await getTauriWindow();
   if (!w) {
@@ -372,6 +419,7 @@ function bindEvents(): void {
     breakageEnabled = breakageCheckbox.checked;
     saveSettings();
   });
+  checkUpdateButton.addEventListener('click', () => void handleCheckUpdate());
 }
 
 function canvasPoint(event: PointerEvent): { x: number; y: number } {

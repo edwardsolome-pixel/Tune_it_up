@@ -127,6 +127,39 @@ body {
 .ctl-svg { width: 15px; height: 15px; display: block; }
 .ctl-svg[hidden] { display: none; }
 
+.update-row {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(233, 220, 196, 0.1);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.update-btn {
+  flex: 0 0 auto;
+  border: 1px solid rgba(233, 220, 196, 0.22);
+  border-radius: 6px;
+  background: rgba(233, 220, 196, 0.06);
+  color: #e9dcc4;
+  font: inherit;
+  font-size: 11px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.update-btn:hover { background: rgba(233, 220, 196, 0.12); }
+.update-btn:disabled { opacity: 0.55; cursor: default; }
+.update-status {
+  flex: 1;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #9c9a92;
+  min-width: 0;
+}
+.update-status.error { color: #e08b7b; }
+.update-status.ok { color: #8fcf9b; }
+.update-status.update { color: #e8c78a; }
+.update-status a { color: inherit; text-decoration: underline; }
+
 /* refresh ccw — adapted from Lucide Animated (https://lucide-animated.com)
    Author: dmytro (@pqoqubbw) · MIT · Source: https://github.com/pqoqubbw/icons */
 .refresh-ccw .refresh-ccw-spin {
