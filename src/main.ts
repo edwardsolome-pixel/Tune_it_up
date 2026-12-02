@@ -44,6 +44,7 @@ interface StringState {
   knobTargetAngle: number;
   glowAlpha: number;
   breakFlight: BreakFlight | null;
+  soundedAt: number | null;
 }
 
 const W = 480;
@@ -142,12 +143,15 @@ for (const name of ORDER) {
     knobTargetAngle: 0,
     glowAlpha: 0,
     breakFlight: null,
+    soundedAt: null,
   };
 }
 
 let selectedPeg: StringName | null = null;
-let lastActive: StringName = 'E2';
 let tunerAttached = true;
+let tunerString: StringName | null = null;
+let tunerCents = 0;
+const SOUNDING_MS = 3000;
 let breakageEnabled = true;
 let muted = false;
 let pinned = true;
@@ -158,7 +162,7 @@ let lastDragHit: StringName | null = null;
 let breakFlash: { name: StringName; at: number } | null = null;
 let wheelAccum = 0;
 let toastTimer = 0;
-let needleReading = strings.E2.cents;
+let needleReading = 0;
 let needleVelocity = 0;
 let lastFrameTime = performance.now();
 
@@ -437,7 +441,6 @@ function onPointerDown(event: PointerEvent): void {
   const peg = hitPeg(x, y);
   if (peg) {
     selectedPeg = peg;
-    focusString(peg);
     void audio.tick();
     updateTunerUI();
     return;
@@ -485,12 +488,19 @@ function onWheel(event: WheelEvent): void {
   }
 }
 
-function focusString(name: StringName): void {
-  if (lastActive !== name) {
-    lastActive = name;
-    needleReading = strings[name].cents;
+function isSounding(s: StringState, now = performance.now()): boolean {
+  return s.soundedAt != null && now - s.soundedAt < SOUNDING_MS;
+}
+
+function activateTuner(name: StringName): void {
+  const s = strings[name];
+  if (tunerString !== name) {
+    tunerString = name;
+    needleReading = s.cents;
     needleVelocity = 0;
   }
+  tunerCents = s.cents;
+  updateTunerUI();
 }
 
 function pluckVisual(s: StringState): void {
@@ -502,20 +512,22 @@ function pluckVisual(s: StringState): void {
 }
 
 function pluckString(name: StringName): void {
-  focusString(name);
   const s = strings[name];
   if (s.broken) {
     restringString(name);
     return;
   }
   pluckVisual(s);
+  s.soundedAt = performance.now();
   void audio.pluck(name, currentHz(s), 0.9);
-  updateTunerUI();
+  activateTuner(name);
 }
 
 function adjustString(name: StringName, delta: number): void {
   const s = strings[name];
   if (s.broken) return;
+  const now = performance.now();
+  const sounding = isSounding(s, now);
   const previous = s.cents;
   const next = previous + delta;
   if (breakageEnabled && next >= 300) {
@@ -529,10 +541,17 @@ function adjustString(name: StringName, delta: number): void {
   s.centerHold = 0;
   allTunedShown = false;
   if (breakageEnabled && previous < 200 && s.cents >= 200) void audio.creak();
-  focusString(name);
-  pluckVisual(s);
   const hz = currentHz(s);
-  if (!audio.slideString(name, hz)) void audio.pluck(name, hz, 0.86);
+  let attacked = false;
+  if (!audio.slideString(name, hz)) {
+    void audio.pluck(name, hz, 0.86);
+    attacked = true;
+    s.soundedAt = now;
+  }
+  if (sounding || attacked) {
+    pluckVisual(s);
+    activateTuner(name);
+  }
   updateTunerUI();
 }
 
@@ -541,10 +560,10 @@ function breakString(name: StringName): void {
   s.broken = true;
   s.pluckedAt = null;
   s.lastPluckAt = null;
+  s.soundedAt = null;
   s.tuned = false;
   s.centerHold = 0;
   allTunedShown = false;
-  focusString(name);
   s.breakFlight = {
     at: performance.now(),
     targetX: 50 + Math.random() * (W - 100),
@@ -566,11 +585,11 @@ function restringString(name: StringName): void {
   s.tuned = false;
   s.centerHold = 0;
   allTunedShown = false;
-  focusString(name);
   pluckVisual(s);
+  s.soundedAt = performance.now();
   void audio.tick();
   void audio.pluck(name, currentHz(s), 0.65);
-  updateTunerUI();
+  activateTuner(name);
   showToast(`已换上新弦 · ${name} ${formatCents(s.cents)}`);
 }
 
@@ -590,11 +609,13 @@ function resetAllStrings(): void {
     s.knobAngle = 0;
     s.knobTargetAngle = 0;
     s.glowAlpha = 0;
+    s.soundedAt = now;
   }
   selectedPeg = null;
   allTunedShown = false;
   breakFlash = null;
-  lastActive = 'E2';
+  tunerString = 'E2';
+  tunerCents = strings.E2.cents;
   needleReading = strings.E2.cents;
   needleVelocity = 0;
   void audio.chord(ORDER.map(name => ({ name, hz: currentHz(strings[name]) })));
@@ -605,7 +626,7 @@ function resetAllStrings(): void {
 function toggleTuner(): void {
   tunerAttached = !tunerAttached;
   if (tunerAttached) {
-    needleReading = strings[lastActive].cents;
+    needleReading = tunerString ? tunerCents : 0;
     needleVelocity = 0;
   }
   void audio.tick();
@@ -629,7 +650,7 @@ function noteNameFromHz(hz: number): string {
   return names[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
 }
 
-function updateTunerDisplay(s: StringState): void {
+function updateTunerDisplay(s: StringState | null): void {
   if (!tunerAttached) return;
   if (!s || s.broken) {
     tunerNote.textContent = '—';
@@ -644,14 +665,14 @@ function updateTunerDisplay(s: StringState): void {
     tunerLed.setAttribute('opacity', '0.05');
     return;
   }
-  const hz = currentHz(s);
+  const hz = s.standardHz * Math.pow(2, tunerCents / 1200);
   const inTuned = s.tuned;
   tunerNote.textContent = noteNameFromHz(hz);
   tunerFreq.textContent = `${hz.toFixed(1)}Hz`;
   tunerNote.setAttribute('fill', inTuned ? '#c9ffdd' : '#aef0c8');
   tunerFreq.setAttribute('fill', inTuned ? '#8ff5b5' : '#7fbf9a');
-  const up = s.cents > 0.5;
-  const down = s.cents < -0.5;
+  const up = tunerCents > 0.5;
+  const down = tunerCents < -0.5;
   const activeArrow = inTuned ? '#3f6b4f' : '#e8c78a';
   const dimArrow = '#2e4a3c';
   arrowUp.setAttribute('fill', up && !inTuned ? activeArrow : dimArrow);
@@ -669,12 +690,18 @@ function updateTunerUI(): void {
   tunerAttachedEl.classList.toggle('hidden', !tunerAttached);
   tunerDetachedEl.classList.toggle('hidden', tunerAttached);
   if (!tunerAttached) return;
-  updateTunerDisplay(strings[lastActive]);
+  updateTunerDisplay(tunerString ? strings[tunerString] : null);
 }
 
 function updateNeedle(now: number, dt: number): void {
   if (!tunerAttached) return;
-  const s = strings[lastActive];
+  if (!tunerString) {
+    needleReading += (0 - needleReading) * Math.min(1, dt * 10);
+    needleVelocity = 0;
+    updateTunerDisplay(null);
+    return;
+  }
+  const s = strings[tunerString];
   if (s.broken) {
     needleReading += (0 - needleReading) * Math.min(1, dt * 10);
     needleVelocity = 0;
@@ -686,7 +713,7 @@ function updateNeedle(now: number, dt: number): void {
   const wobble = Math.sin(now * 0.006 + s.phase * 2) * wobbleAmp
     + Math.sin(now * 0.0145 + s.phase) * wobbleAmp * 0.45;
   const drift = Math.sin(now * 0.0011 + s.phase * 3) * (1 - signal) * 10;
-  const desired = s.cents + wobble + drift;
+  const desired = tunerCents + wobble + drift;
   needleVelocity += (desired - needleReading) * 170 * dt;
   needleVelocity *= Math.exp(-10 * dt);
   needleReading += needleVelocity * dt;
